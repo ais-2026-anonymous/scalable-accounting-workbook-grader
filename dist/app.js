@@ -1,6 +1,6 @@
 import {verifySubmission} from './workbook-engine.js?v=14';
 import {requireRecordedChecksum} from './verification-policy.js?v=2';
-import {getIssued} from './issued-store.js';
+import {getIssued,saveIssued} from './issued-store.js';
 const $=id=>document.getElementById(id),escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let results=[],worker,job=0;const pending=new Map();
 const say=(s,error=false)=>{$('status').textContent=s;$('status').classList.toggle('error',error);};
@@ -10,14 +10,39 @@ function python(input){
  if(!worker){worker=new Worker(new URL('./python-worker.js',import.meta.url));worker.onmessage=({data})=>{const p=pending.get(data.id);if(!p)return;pending.delete(data.id);data.error?p.reject(Error(data.error)):p.resolve(data.result);};worker.onerror=e=>{for(const p of pending.values())p.reject(Error(e.message||'Python could not start.'));pending.clear();worker.terminate();worker=null;};}
  return new Promise((resolve,reject)=>{const id=++job;pending.set(id,{resolve,reject});worker.postMessage({id,...input});});
 }
+const missing=$('missing-version'),backup=$('instructor-zip');
+function resetBackup(){missing.hidden=true;backup.value='';}
+$('expected-checksum').addEventListener('input',resetBackup);
+async function findVersion(checksum){
+ const existing=await getIssued(checksum);
+ if(existing){resetBackup();return existing;}
+ missing.hidden=false;
+ const file=backup.files[0];
+ if(!file)throw Error('Check the checksum. If it is correct, select the instructor ZIP for this assignment and click Verify and grade again.');
+ if(file.size>50*1024*1024)throw Error('Select the original instructor package for this assignment.');
+ let record;
+ try{
+  let text;
+  if(/\.json$/i.test(file.name))text=await file.text();
+  else{
+   const zip=await globalThis.JSZip.loadAsync(await file.arrayBuffer());
+   text=await zip.file('INSTRUCTOR_ONLY/Receipt.json').async('string');
+  }
+  if(text.length>1024*1024)throw Error();
+  record=JSON.parse(text).versions.find(v=>v.checksum===checksum);
+ }catch{throw Error('Select the original instructor package for this assignment.');}
+ if(!record)throw Error('The instructor package does not match this checksum. Check the version and try again.');
+ await saveIssued([record]);
+ resetBackup();
+ return record;
+}
 $('grade-button').onclick=async()=>{
  results=[];$('grade-results').innerHTML='';$('export-results').disabled=true;
  let expected;try{expected=requireRecordedChecksum($('expected-checksum').value);}catch(e){say(e.message,true);return;}
  const files=[...$('submission-files').files];if(!files.length){say('Select one or more student workbooks.',true);return;}
  $('grade-button').disabled=true;
  try{
-  const issued=await getIssued(expected);
-  if(!issued){say('No private grading record for this checksum is saved in this browser. Use the browser that generated the workbooks, or restore the private archive on the generator page.',true);return;}
+  const issued=await findVersion(expected);
   for(let i=0;i<files.length;i++){
    const f=files[i];say(`Checking ${i+1} of ${files.length}: ${f.name}`);
    try{
