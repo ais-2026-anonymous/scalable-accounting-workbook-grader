@@ -2,3 +2,4 @@
 .order{white-space:nowrap;min-width:53px}.order button{display:inline-block;background:none;border:1px solid #d6dfdc;color:#365c60;border-radius:3px;font-size:12px;line-height:1.2;padding:3px 5px;margin:0 1px}
 
 .pill.review{background:#fff1cf;color:#765216;border:1px solid #ddc28b}
+.status:empty{display:none}.title-row{margin-bottom:20px}footer{padding:0 18px;line-height:1.6;text-align:center;color:#506761;font-size:12px}
